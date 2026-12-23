@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>CS-80 Ribbon Controller Simulator</title>
+<style>
+  :root {
+    --bg: #0e1014;
+    --panel: #171a21;
+    --panel-border: #2a2f3b;
+    --text: #e6e9ef;
+    --muted: #8b93a7;
+    --accent: #f59e0b;
+    --accent-glow: rgba(245, 158, 11, 0.35);
+    --cyan: #22d3ee;
+    --green: #34d399;
+    --red: #f87171;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 20px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.45;
+  }
+  .wrap {
+    max-width: 960px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    border-bottom: 1px solid var(--panel-border);
+    padding-bottom: 12px;
+  }
+  h1 {
+    margin: 0;
+    font-size: 1.35rem;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  .sub { font-size: 0.85rem; color: var(--muted); }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-radius: 10px;
+    padding: 16px;
+  }
+  .controls-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .control-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+  label {
+    font-size: 0.8rem;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  select, button {
+    background: #222631;
+    color: var(--text);
+    border: 1px solid #353c4c;
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 0.82rem;
+    cursor: pointer;
+  }
+  button:hover { border-color: var(--accent); }
+  button.active {
+    background: var(--accent);
+    color: #111;
+    border-color: var(--accent);
+    font-weight: 600;
+  }
+  input[type="range"] { accent-color: var(--accent); cursor: pointer; }
+  .badge {
+    font-size: 0.72rem;
+    padding: 3px 8px;
+    border-radius: 99px;
+    background: #222631;
+    border: 1px solid #353c4c;
+    color: var(--muted);
+  }
+  .badge.ok { color: var(--green); border-color: var(--green); }
+  .badge.warn { color: var(--accent); border-color: var(--accent); }
+  .badge.err { color: var(--red); border-color: var(--red); }
+
+  /* Ribbon */
+  .ribbon-wrap {
+    position: relative;
+    user-select: none;
+    touch-action: none;
+  }
+  .ribbon {
+    position: relative;
+    height: 76px;
+    border-radius: 10px;
+    background: linear-gradient(180deg, #1b1e26 0%, #0d0f13 50%, #1b1e26 100%);
+    border: 2px solid #343b4a;
+    cursor: crosshair;
+    overflow: hidden;
+    box-shadow: inset 0 4px 14px rgba(0,0,0,0.8);
+  }
+  .ribbon-ticks {
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(90deg, rgba(255,255,255,0.06) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(245,158,11,0.4) 2px, transparent 2px);
+    background-size: 5% 100%, 50% 100%;
+    background-position: 0 0, 50% 0;
+    pointer-events: none;
+  }
+  .origin-marker {
+    position: absolute;
+    top: 0; bottom: 0;
+    width: 3px;
+    background: var(--cyan);
+    box-shadow: 0 0 10px var(--cyan);
+    display: none;
+    pointer-events: none;
+  }
+  .finger-marker {
+    position: absolute;
+    top: 4px; bottom: 4px;
+    width: 14px;
+    margin-left: -7px;
+    border-radius: 4px;
+    background: var(--accent);
+    box-shadow: 0 0 16px var(--accent-glow), 0 0 6px var(--accent);
+    display: none;
+    pointer-events: none;
+  }
+  .ribbon-labels {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.72rem;
+    color: var(--muted);
+    margin-top: 6px;
+  }
+
+  /* Keys */
+  .keys {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-top: 10px;
+  }
+  .key-btn {
+    flex: 1;
+    min-width: 44px;
+    padding: 8px 4px;
+    text-align: center;
+    font-weight: 600;
+  }
+
+  /* Telemetry */
+  .grid-2 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 16px;
+  }
+  .metrics {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .metric {
+    background: #11141a;
+    border: 1px solid #242936;
+    border-radius: 6px;
+    padding: 8px;
+    text-align: center;
+  }
+  .metric .k { font-size: 0.68rem; color: var(--muted); text-transform: uppercase; }
+  .metric .v { font-size: 1rem; font-family: monospace; color: var(--accent); margin-top: 2px; }
+  canvas {
+    width: 100%;
+    height: 110px;
+    background: #0b0d11;
+    border: 1px solid #242936;
+    border-radius: 6px;
+    display: block;
+  }
+  .log {
+    height: 145px;
+    overflow-y: auto;
+    background: #0b0d11;
+    border: 1px solid #242936;
+    border-radius: 6px;
+    padding: 8px;
+    font-family: monospace;
+    font-size: 0.76rem;
+    color: #b7c0d1;
+  }
+  .log div { border-bottom: 1px solid #161a22; padding: 2px 0; }
+  .note { font-size: 0.78rem; color: var(--muted); margin-top: 8px; }
+  details summary {
+    cursor: pointer;
+    font-size: 0.88rem;
+    color: var(--accent);
+    font-weight: 600;
+  }
+  svg.wiring {
+    width: 100%;
+    max-width: 720px;
+    height: auto;
+    margin-top: 12px;
+    display: block;
+    background: #0b0d11;
+    border: 1px solid #242936;
+    border-radius: 8px;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>CS-80 Ribbon Simulator</h1>
+      <div class="sub">SoftPot + ESP32-S3 Relative Pitch Bend &amp; Web MIDI Bridge</div>
+    </div>
+    <div id="midiStatus" class="badge">Web MIDI: Not initialized</div>
+  </header>
+
+  <!-- Web MIDI & Mode Bar -->
+  <div class="card">
+    <div class="controls-row">
+      <div class="control-group">
+        <button id="btnEnableMidi">Enable USB-C MIDI</button>
+        <label>Out:
+          <select id="midiOutSelect" disabled>
+            <option value="">No MIDI devices</option>
+          </select>
+        </label>
+        <label>Ch:
+          <select id="midiChannel">
+            <option value="0">1</option><option value="1">2</option>
+            <option value="2">3</option><option value="3">4</option>
+            <option value="4">5</option><option value="5">6</option>
+            <option value="6">7</option><option value="7">8</option>
+          </select>
+        </label>
+      </div>
+      <div class="control-group">
+        <button id="btnRelMode" class="active">Mode: CS-80 Relative</button>
+        <button id="btnReleaseMode">Lift: Snap 8192</button>
+        <label>Range:
+          <select id="bendRange">
+            <option value="2">±2 st</option>
+            <option value="7">±7 st</option>
+            <option value="12" selected>±12 st</option>
+            <option value="24">±24 st</option>
+          </select>
+        </label>
+      </div>
+    </div>
+    <div id="midiHint" class="note">
+      Click <strong>Enable USB-C MIDI</strong> in Brave/Chrome when running standalone or on GitHub Pages. Inside a Google Sites iframe, Web MIDI is typically blocked by browser sandbox policy, so the built-in 2-op FM synth lets you audition it right here.
+    </div>
+  </div>
+
+  <!-- Interactive Ribbon -->
+  <div class="card">
+    <div class="controls-row" style="margin-bottom:10px;">
+      <div class="control-group">
+        <button id="btnDrone">Drone Hold: OFF</button>
+        <button id="btnAudio" class="active">Built-in FM Synth: ON</button>
+      </div>
+      <div class="control-group">
+        <label>Smoothing (EMA): <input id="emaSlider" type="range" min="0.05" max="1" step="0.05" value="0.25" /> <span id="emaVal">0.25</span></label>
+      </div>
+    </div>
+
+    <div class="ribbon-wrap">
+      <div id="ribbon" class="ribbon">
+        <div class="ribbon-ticks"></div>
+        <div id="originMarker" class="origin-marker"></div>
+        <div id="fingerMarker" class="finger-marker"></div>
+      </div>
+      <div class="ribbon-labels">
+        <span>0 (Low)</span>
+        <span>SoftPot Strip — Drag anywhere (Cyan = Touch Origin)</span>
+        <span>4095 (High)</span>
+      </div>
+    </div>
+
+    <div class="keys" id="keys"></div>
+  </div>
+
+  <!-- Telemetry & Log -->
+  <div class="grid-2">
+    <div class="card">
+      <div class="metrics">
+        <div class="metric"><div class="k">Raw ADC</div><div class="v" id="mAdc">0</div></div>
+        <div class="metric"><div class="k">14-bit Bend</div><div class="v" id="mBend">8192</div></div>
+        <div class="metric"><div class="k">Semitones</div><div class="v" id="mSemi">0.00</div></div>
+      </div>
+      <canvas id="scope" width="440" height="110"></canvas>
+    </div>
+    <div class="card">
+      <div class="controls-row" style="margin-bottom:8px;">
+        <span style="font-size:0.8rem; color:var(--muted); font-weight:600;">LIVE MIDI MESSAGE LOG</span>
+        <button id="btnClearLog" style="padding:3px 8px; font-size:0.72rem;">Clear</button>
+      </div>
+      <div id="midiLog" class="log"></div>
+    </div>
+  </div>
+
+  <!-- Wiring Schematic -->
+  <div class="card">
+    <details>
+      <summary>ESP32-S3 + SoftPot Hardware Wiring Diagram</summary>
+      <svg class="wiring" viewBox="0 0 700 220" xmlns="http://www.w3.org/2000/svg">
+        <rect x="30" y="60" width="230" height="90" rx="8" fill="#181c24" stroke="#f59e0b" stroke-width="2"/>
+        <text x="145" y="100" fill="#e6e9ef" font-size="14" font-family="monospace" text-anchor="middle">SoftPot Ribbon</text>
+        <text x="145" y="120" fill="#8b93a7" font-size="11" font-family="monospace" text-anchor="middle">10kΩ Linear Strip</text>
+
+        <rect x="440" y="35" width="220" height="150" rx="8" fill="#181c24" stroke="#22d3ee" stroke-width="2"/>
+        <text x="550" y="62" fill="#22d3ee" font-size="14" font-family="monospace" text-anchor="middle">ESP32-S3</text>
+        <text x="550" y="80" fill="#8b93a7" font-size="11" font-family="monospace" text-anchor="middle">Native USB-C MIDI</text>
+        <text x="455" y="105" fill="#e6e9ef" font-size="11" font-family="monospace">3.3V</text>
+        <text x="455" y="130" fill="#e6e9ef" font-size="11" font-family="monospace">GPIO1 (ADC1)</text>
+        <text x="455" y="155" fill="#e6e9ef" font-size="11" font-family="monospace">GND</text>
+        <text x="645" y="130" fill="#f59e0b" font-size="11" font-family="monospace" text-anchor="end">USB-C → FM1</text>
+
+        <!-- Wires -->
+        <line x1="260" y1="80" x2="440" y2="100" stroke="#f87171" stroke-width="2.5"/>
+        <text x="345" y="82" fill="#f87171" font-size="10" font-family="monospace">Pin 1 (3.3V)</text>
+
+        <line x1="260" y1="105" x2="440" y2="125" stroke="#f59e0b" stroke-width="2.5"/>
+        <text x="345" y="110" fill="#f59e0b" font-size="10" font-family="monospace">Pin 2 (Wiper)</text>
+
+        <line x1="260" y1="130" x2="440" y2="150" stroke="#8b93a7" stroke-width="2.5"/>
+        <text x="345" y="158" fill="#8b93a7" font-size="10" font-family="monospace">Pin 3 (GND)</text>
+
+        <!-- Pull-down resistor -->
+        <line x1="330" y1="113" x2="330" y2="138" stroke="#34d399" stroke-width="2"/>
+        <rect x="315" y="138" width="30" height="36" fill="#181c24" stroke="#34d399" stroke-width="1.5"/>
+        <text x="330" y="160" fill="#34d399" font-size="9" font-family="monospace" text-anchor="middle">10k</text>
+        <line x1="330" y1="174" x2="330" y2="190" stroke="#34d399" stroke-width="2"/>
+        <line x1="330" y1="190" x2="410" y2="190" stroke="#8b93a7" stroke-width="2"/>
+        <line x1="410" y1="190" x2="410" y2="147" stroke="#8b93a7" stroke-width="2"/>
+        <text x="368" y="205" fill="#34d399" font-size="10" font-family="monospace" text-anchor="middle">Pull-down prevents floating ADC</text>
+      </svg>
+    </details>
+  </div>
+</div>
+
+<script>
+(() => {
+  // State
+  let relativeMode = true;
+  let holdOnRelease = false;
+  let audioEnabled = true;
+  let droneOn = false;
+  let midiAccess = null;
+  let selectedOutput = null;
+  let activeNote = 57; // A3
+  let touching = false;
+  let touchOriginNorm = 0.5;
+  let rawAdc = 0;
+  let smoothedBend = 8192;
+  let targetBend = 8192;
+  let emaAlpha = 0.25;
+  let lastLoggedBend = -1;
+  const scopeBuf = new Array(120).fill(8192);
+
+  // Elements
+  const ribbon = document.getElementById("ribbon");
+  const originMarker = document.getElementById("originMarker");
+  const fingerMarker = document.getElementById("fingerMarker");
+  const midiStatus = document.getElementById("midiStatus");
+  const midiOutSelect = document.getElementById("midiOutSelect");
+  const midiChannel = document.getElementById("midiChannel");
+  const bendRange = document.getElementById("bendRange");
+  const mAdc = document.getElementById("mAdc");
+  const mBend = document.getElementById("mBend");
+  const mSemi = document.getElementById("mSemi");
+  const midiLog = document.getElementById("midiLog");
+  const scopeCanvas = document.getElementById("scope");
+  const ctx2d = scopeCanvas.getContext("2d");
+
+  // Web Audio 2-op FM Synth
+  let audioCtx = null, carrier = null, mod = null, modGain = null, masterGain = null;
+  let noteActive = false;
+
+  function ensureAudio() {
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      carrier = audioCtx.createOscillator();
+      mod = audioCtx.createOscillator();
+      modGain = audioCtx.createGain();
+      masterGain = audioCtx.createGain();
+      carrier.type = "sine";
+      mod.type = "sine";
+      modGain.gain.value = 180;
+      masterGain.gain.value = 0.0;
+      mod.connect(modGain);
+      modGain.connect(carrier.frequency);
+      carrier.connect(masterGain);
+      masterGain.connect(audioCtx.destination);
+      carrier.start();
+      mod.start();
+    }
+    if (audioCtx.state === "suspended") audioCtx.resume();
+  }
+
+  function midiToFreq(m) {
+    return 440 * Math.pow(2, (m - 69) / 12);
+  }
+
+  function updateAudioPitch() {
+    if (!audioCtx || !carrier) return;
+    const range = parseFloat(bendRange.value);
+    const semiOffset = ((smoothedBend - 8192) / 8192) * range;
+    const f = midiToFreq(activeNote + semiOffset);
+    carrier.frequency.setTargetAtTime(f, audioCtx.currentTime, 0.008);
+    mod.frequency.setTargetAtTime(f * 2.0, audioCtx.currentTime, 0.008);
+    modGain.gain.setTargetAtTime(f * 1.1, audioCtx.currentTime, 0.015);
+  }
+
+  function setGate(on) {
+    noteActive = on;
+    if (!audioEnabled) return;
+    ensureAudio();
+    updateAudioPitch();
+    masterGain.gain.setTargetAtTime(on ? 0.16 : 0.0, audioCtx.currentTime, on ? 0.015 : 0.08);
+  }
+
+  // Logging
+  function logMsg(text) {
+    const d = document.createElement("div");
+    d.textContent = text;
+    midiLog.prepend(d);
+    while (midiLog.children.length > 50) midiLog.removeChild(midiLog.lastChild);
+  }
+
+  // Web MIDI
+  function refreshOutputs() {
+    midiOutSelect.innerHTML = "";
+    const outs = midiAccess ? Array.from(midiAccess.outputs.values()) : [];
+    if (!outs.length) {
+      midiOutSelect.innerHTML = '<option value="">No MIDI devices</option>';
+      midiOutSelect.disabled = true;
+      selectedOutput = null;
+      return;
+    }
+    outs.forEach((o, i) => {
+      const opt = document.createElement("option");
+      opt.value = o.id;
+      opt.textContent = o.name || `Output ${i + 1}`;
+      midiOutSelect.appendChild(opt);
+    });
+    midiOutSelect.disabled = false;
+    selectedOutput = outs[0];
+  }
+
+  function sendPitchBend(val14) {
+    const ch = parseInt(midiChannel.value, 10) & 0x0f;
+    const lsb = val14 & 0x7f;
+    const msb = (val14 >> 7) & 0x7f;
+    if (selectedOutput) {
+      selectedOutput.send([0xe0 | ch, lsb, msb]);
+    }
+    if (Math.abs(val14 - lastLoggedBend) >= 16 || val14 === 8192) {
+      lastLoggedBend = val14;
+      logMsg(`PB ch:${ch + 1} val:${val14} [0x${(0xe0 | ch).toString(16)}, ${lsb}, ${msb}]`);
+    }
+  }
+
+  function sendNote(on, note) {
+    const ch = parseInt(midiChannel.value, 10) & 0x0f;
+    if (selectedOutput) {
+      selectedOutput.send([on ? (0x90 | ch) : (0x80 | ch), note, on ? 100 : 0]);
+    }
+    logMsg(`${on ? "NOTE ON" : "NOTE OFF"} ch:${ch + 1} note:${note}`);
+  }
+
+  document.getElementById("btnEnableMidi").addEventListener("click", async () => {
+    if (!navigator.requestMIDIAccess) {
+      midiStatus.textContent = "Web MIDI unsupported";
+      midiStatus.className = "badge err";
+      return;
+    }
+    try {
+      midiAccess = await navigator.requestMIDIAccess();
+      midiStatus.textContent = "Web MIDI: Active";
+      midiStatus.className = "badge ok";
+      refreshOutputs();
+      midiAccess.onstatechange = refreshOutputs;
+    } catch (err) {
+      midiStatus.textContent = "Web MIDI Blocked (iframe/perms)";
+      midiStatus.className = "badge warn";
+      logMsg("MIDI blocked: open standalone file in Brave or host on GitHub Pages.");
+    }
+  });
+
+  midiOutSelect.addEventListener("change", () => {
+    if (!midiAccess) return;
+    selectedOutput = midiAccess.outputs.get(midiOutSelect.value) || null;
+  });
+
+  // UI Toggles
+  const btnRelMode = document.getElementById("btnRelMode");
+  btnRelMode.addEventListener("click", () => {
+    relativeMode = !relativeMode;
+    btnRelMode.textContent = relativeMode ? "Mode: CS-80 Relative" : "Mode: Absolute";
+    btnRelMode.classList.toggle("active", relativeMode);
+  });
+
+  const btnReleaseMode = document.getElementById("btnReleaseMode");
+  btnReleaseMode.addEventListener("click", () => {
+    holdOnRelease = !holdOnRelease;
+    btnReleaseMode.textContent = holdOnRelease ? "Lift: Hold Value" : "Lift: Snap 8192";
+    btnReleaseMode.classList.toggle("active", holdOnRelease);
+  });
+
+  const btnDrone = document.getElementById("btnDrone");
+  btnDrone.addEventListener("click", () => {
+    droneOn = !droneOn;
+    btnDrone.textContent = droneOn ? "Drone Hold: ON" : "Drone Hold: OFF";
+    btnDrone.classList.toggle("active", droneOn);
+    setGate(droneOn);
+    sendNote(droneOn, activeNote);
+  });
+
+  const btnAudio = document.getElementById("btnAudio");
+  btnAudio.addEventListener("click", () => {
+    audioEnabled = !audioEnabled;
+    btnAudio.textContent = audioEnabled ? "Built-in FM Synth: ON" : "Built-in FM Synth: OFF";
+    btnAudio.classList.toggle("active", audioEnabled);
+    if (!audioEnabled && masterGain) masterGain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.02);
+  });
+
+  const emaSlider = document.getElementById("emaSlider");
+  const emaVal = document.getElementById("emaVal");
+  emaSlider.addEventListener("input", () => {
+    emaAlpha = parseFloat(emaSlider.value);
+    emaVal.textContent = emaAlpha.toFixed(2);
+  });
+
+  document.getElementById("btnClearLog").addEventListener("click", () => {
+    midiLog.innerHTML = "";
+  });
+
+  // Audition Keys
+  const keyDefs = [
+    ["C3", 48], ["E3", 52], ["G3", 55], ["A3", 57],
+    ["C4", 60], ["D4", 62], ["E4", 64], ["G4", 67], ["A4", 69]
+  ];
+  const keysEl = document.getElementById("keys");
+  keyDefs.forEach(([label, note]) => {
+    const b = document.createElement("button");
+    b.className = "key-btn";
+    b.textContent = label;
+    const down = () => {
+      activeNote = note;
+      setGate(true);
+      sendNote(true, note);
+      b.classList.add("active");
+    };
+    const up = () => {
+      if (!droneOn) setGate(false);
+      sendNote(false, note);
+      b.classList.remove("active");
+    };
+    b.addEventListener("pointerdown", down);
+    b.addEventListener("pointerup", up);
+    b.addEventListener("pointerleave", up);
+    keysEl.appendChild(b);
+  });
+
+  // Ribbon Pointer Handling
+  function getNorm(e) {
+    const r = ribbon.getBoundingClientRect();
+    return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+  }
+
+  function applyRibbon(norm) {
+    rawAdc = Math.round(norm * 4095);
+    fingerMarker.style.display = "block";
+    fingerMarker.style.left = (norm * 100) + "%";
+    if (relativeMode) {
+      originMarker.style.display = "block";
+      originMarker.style.left = (touchOriginNorm * 100) + "%";
+      const delta = norm - touchOriginNorm; // -1..1
+      targetBend = Math.max(0, Math.min(16383, Math.round(8192 + delta * 16383)));
+    } else {
+      originMarker.style.display = "none";
+      targetBend = Math.round(norm * 16383);
+    }
+  }
+
+  ribbon.addEventListener("pointerdown", (e) => {
+    ribbon.setPointerCapture(e.pointerId);
+    touching = true;
+    const norm = getNorm(e);
+    touchOriginNorm = norm;
+    applyRibbon(norm);
+    if (!droneOn) setGate(true);
+  });
+
+  ribbon.addEventListener("pointermove", (e) => {
+    if (!touching) return;
+    applyRibbon(getNorm(e));
+  });
+
+  function liftRibbon() {
+    if (!touching) return;
+    touching = false;
+    rawAdc = 0;
+    fingerMarker.style.display = "none";
+    originMarker.style.display = "none";
+    if (!holdOnRelease) targetBend = 8192;
+    if (!droneOn) setGate(false);
+  }
+  ribbon.addEventListener("pointerup", liftRibbon);
+  ribbon.addEventListener("pointercancel", liftRibbon);
+
+  // Main DSP + Scope Loop
+  function tick() {
+    smoothedBend = Math.round(smoothedBend + (targetBend - smoothedBend) * emaAlpha);
+    if (Math.abs(targetBend - smoothedBend) < 2) smoothedBend = targetBend;
+
+    if (touching || (!holdOnRelease && smoothedBend !== lastLoggedBend)) {
+      sendPitchBend(smoothedBend);
+    }
+    if (noteActive) updateAudioPitch();
+
+    const range = parseFloat(bendRange.value);
+    const semi = ((smoothedBend - 8192) / 8192) * range;
+    mAdc.textContent = rawAdc;
+    mBend.textContent = smoothedBend;
+    mSemi.textContent = (semi >= 0 ? "+" : "") + semi.toFixed(2);
+
+    scopeBuf.push(smoothedBend);
+    scopeBuf.shift();
+
+    ctx2d.clearRect(0, 0, scopeCanvas.width, scopeCanvas.height);
+    // Center line
+    ctx2d.strokeStyle = "#262c3a";
+    ctx2d.beginPath();
+    ctx2d.moveTo(0, scopeCanvas.height / 2);
+    ctx2d.lineTo(scopeCanvas.width, scopeCanvas.height / 2);
+    ctx2d.stroke();
+
+    // Waveform
+    ctx2d.strokeStyle = "#f59e0b";
+    ctx2d.lineWidth = 2;
+    ctx2d.beginPath();
+    for (let i = 0; i < scopeBuf.length; i++) {
+      const x = (i / (scopeBuf.length - 1)) * scopeCanvas.width;
+      const y = scopeCanvas.height - (scopeBuf[i] / 16383) * (scopeCanvas.height - 10) - 5;
+      if (i === 0) ctx2d.moveTo(x, y);
+      else ctx2d.lineTo(x, y);
+    }
+    ctx2d.stroke();
+
+    requestAnimationFrame(tick);
+  }
+  tick();
+})();
+</script>
+</body>
+</html>
